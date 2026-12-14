@@ -263,8 +263,15 @@ bool VpxPesParser::IsPayloadFragmented(const PesHeader& header) const {
 
 bool VpxPesParser::AccumulateFragmentedPayload(std::size_t pes_packet_length,
                                                std::size_t payload_length) {
+  if (pes_packet_length < kPesOptionalHeaderSize + kBcmvHeaderSize) {
+    return false;
+  }
   const std::size_t first_fragment_length =
       pes_packet_length - kPesOptionalHeaderSize - kBcmvHeaderSize;
+  if (first_fragment_length > payload_length ||
+      first_fragment_length > pes_file_data_.size() - read_pos_) {
+    return false;
+  }
   for (std::size_t i = 0; i < first_fragment_length; ++i) {
     payload_.push_back(pes_file_data_[read_pos_ + i]);
   }
@@ -287,8 +294,15 @@ bool VpxPesParser::AccumulateFragmentedPayload(std::size_t pes_packet_length,
       return false;
     }
 
+    if (header.packet_length <= kPesOptionalHeaderSize) {
+      return false;
+    }
     const std::size_t fragment_length =
         header.packet_length - kPesOptionalHeaderSize;
+    if (fragment_length > payload_length - payload_.size() ||
+        fragment_length > pes_file_data_.size() - read_pos_) {
+      return false;
+    }
     std::size_t consumed = 0;
     if (!RemoveStartCodeEmulationPreventionBytes(&pes_file_data_[read_pos_],
                                                  fragment_length, &payload_,
@@ -375,6 +389,13 @@ bool VpxPesParser::ParseNextPacket(PesHeader* header, VideoFrame* frame) {
            static_cast<unsigned int>(pes_file_data_.size() - read_pos_));
     parse_state_ = kFindStartCode;
     read_pos_ = packet_start_pos;
+    return false;
+  }
+
+  // A non-zero packet_length must cover at least the optional and BCMV
+  // headers; also prevents unsigned wraparound in IsPayloadFragmented().
+  if (header->packet_length != 0 &&
+      header->packet_length < kPesOptionalHeaderSize + kBcmvHeaderSize) {
     return false;
   }
 
