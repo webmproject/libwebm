@@ -30,7 +30,7 @@ bool VpxPesParser::BcmvHeader::operator==(const BcmvHeader& other) const {
 }
 
 bool VpxPesParser::BcmvHeader::Valid() const {
-  return (length > 0 && id[0] == 'B' && id[1] == 'C' && id[2] == 'M' &&
+  return (length > size() && id[0] == 'B' && id[1] == 'C' && id[2] == 'M' &&
           id[3] == 'V');
 }
 
@@ -368,7 +368,7 @@ bool VpxPesParser::ParseNextPacket(PesHeader* header, VideoFrame* frame) {
       header->bcmv_header.length - BcmvHeader::size();
 
   // Make sure there's enough input data to read the entire frame.
-  if (read_pos_ + payload_length > pes_file_data_.size()) {
+  if (payload_length > pes_file_data_.size() - read_pos_) {
     // Need more data.
     printf("VpxPesParser: Not enough data. Required: %u Available: %u\n",
            static_cast<unsigned int>(payload_length),

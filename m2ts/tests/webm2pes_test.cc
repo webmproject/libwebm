@@ -191,4 +191,33 @@ TEST_F(Webm2PesTests, RejectTruncatedBeforeBcmvHeader) {
                          'C',  'M',  'V',  0x00, 0x00, 0x00, 0x0B, 0x00}));
 }
 
+TEST_F(Webm2PesTests, RejectShortBcmvHeader) {
+  EXPECT_FALSE(libwebm::VpxPesParser::BcmvHeader(0).Valid());
+  EXPECT_FALSE(libwebm::VpxPesParser::BcmvHeader(5).Valid());
+  EXPECT_FALSE(
+      libwebm::VpxPesParser::BcmvHeader(
+          static_cast<std::uint32_t>(libwebm::VpxPesParser::BcmvHeader::size()))
+          .Valid());
+  EXPECT_TRUE(libwebm::VpxPesParser::BcmvHeader(
+                  static_cast<std::uint32_t>(
+                      libwebm::VpxPesParser::BcmvHeader::size() + 1))
+                  .Valid());
+
+  // BCMV length = 5 (< 10) with packet_length = 14 (non-fragmented).
+  EXPECT_FALSE(
+      ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x0E, 0x00, 0x80, 0x06,
+                         0x21, 0x01, 0x01, 0x01, 0x01, 0xFF, 'B',  'C',  'M',
+                         'V',  0x00, 0x00, 0x00, 0x05, 0x00, 0x00}));
+  // BCMV length = 5 (< 10) with unbounded packet_length = 0.
+  EXPECT_FALSE(
+      ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x00, 0x00, 0x80, 0x06,
+                         0x21, 0x01, 0x01, 0x01, 0x01, 0xFF, 'B',  'C',  'M',
+                         'V',  0x00, 0x00, 0x00, 0x05, 0x00, 0x00}));
+  // BCMV length = 10 (zero-length payload) at EOF.
+  EXPECT_FALSE(
+      ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x13, 0x00, 0x80, 0x06,
+                         0x21, 0x01, 0x01, 0x01, 0x01, 0xFF, 'B',  'C',  'M',
+                         'V',  0x00, 0x00, 0x00, 0x0A, 0x00, 0x00}));
+}
+
 }  // namespace
