@@ -197,8 +197,10 @@ bool VpxPesParser::ParsePesOptionalHeader(PesOptionalHeader* header) {
 
 // Parses and validates a BCMV header.
 bool VpxPesParser::ParseBcmvHeader(BcmvHeader* header) {
-  if (!header || parse_state_ != kParseBcmvHeader)
+  if (!header || parse_state_ != kParseBcmvHeader ||
+      read_pos_ >= pes_file_data_.size()) {
     return false;
+  }
 
   PacketData bcmv_buffer;
   std::size_t consumed = 0;
@@ -310,7 +312,7 @@ bool VpxPesParser::RemoveStartCodeEmulationPreventionBytes(
       &pes_file_data_[0] + pes_file_data_.size();
   std::size_t i;
   for (i = 0; bytes_copied < bytes_required; ++i) {
-    if (raw_data + i > end_of_input)
+    if (raw_data + i >= end_of_input)
       return false;
 
     bool skip = false;

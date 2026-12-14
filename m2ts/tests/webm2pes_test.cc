@@ -57,6 +57,23 @@ class Webm2PesTests : public ::testing::Test {
   const std::string& pes_file_name() const { return temp_file_name_.name(); }
   libwebm::VpxPesParser* parser() { return &parser_; }
 
+  void WritePesFile(const std::vector<std::uint8_t>& data) {
+    libwebm::FilePtr pes_file(std::fopen(pes_file_name().c_str(), "wb"),
+                              libwebm::FILEDeleter());
+    ASSERT_NE(nullptr, pes_file.get());
+    ASSERT_EQ(data.size(),
+              std::fwrite(data.data(), 1, data.size(), pes_file.get()));
+  }
+
+  bool ParseSinglePacket(const std::vector<std::uint8_t>& data) {
+    WritePesFile(data);
+    libwebm::VpxPesParser parser;
+    EXPECT_TRUE(parser.Open(pes_file_name()));
+    libwebm::VpxPesParser::PesHeader header;
+    libwebm::VideoFrame frame;
+    return parser.ParseNextPacket(&header, &frame);
+  }
+
  private:
   const libwebm::TempFileDeleter temp_file_name_;
   const std::string input_file_name_ =
@@ -148,6 +165,30 @@ TEST_F(Webm2PesTests, ParserConsumesAllInput) {
     EXPECT_TRUE(VerifyPacketStartCode(header));
   }
   EXPECT_EQ(0, parser()->BytesAvailable());
+}
+
+TEST_F(Webm2PesTests, RejectTruncatedOptionalHeader) {
+  // 8 bytes after the 6-byte PES header (needs 9-byte optional header).
+  EXPECT_FALSE(ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x08, 0x00,
+                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}));
+  EXPECT_FALSE(ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x09, 0x00,
+                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}));
+  // 9 raw bytes that yield only 8 bytes after emulation-prevention removal.
+  EXPECT_FALSE(
+      ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x09, 0x80, 0x00, 0x06,
+                         0x00, 0x00, 0x03, 0x01, 0x01, 0xFF}));
+}
+
+TEST_F(Webm2PesTests, RejectTruncatedBeforeBcmvHeader) {
+  // EOF immediately after the 9-byte PES optional header.
+  EXPECT_FALSE(
+      ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x14, 0x80, 0x80, 0x06,
+                         0x21, 0x01, 0x01, 0x01, 0x01, 0xFF}));
+  // 9 bytes of BCMV header (1 byte short of kBcmvHeaderSize).
+  EXPECT_FALSE(
+      ParseSinglePacket({0x00, 0x00, 0x01, 0xE0, 0x00, 0x14, 0x80, 0x80,
+                         0x06, 0x21, 0x01, 0x01, 0x01, 0x01, 0xFF, 'B',
+                         'C',  'M',  'V',  0x00, 0x00, 0x00, 0x0B, 0x00}));
 }
 
 }  // namespace
